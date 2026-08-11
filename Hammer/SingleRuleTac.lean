@@ -1,14 +1,6 @@
-module
-
-public import Hammer.Tactic
-public import Aesop
-public import Qq
-
-public meta import Hammer.Tactic
-public meta import Aesop
-public meta import Qq
-
-public meta section
+import Hammer.Tactic
+import Aesop
+import Qq
 
 open Lean Meta Parser Elab Tactic Auto Duper Syntax Aesop Qq
 

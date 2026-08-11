@@ -14,6 +14,11 @@ git = "https://github.com/leanprover-community/aesop"
 rev = "v4.32.0"
 
 [[require]]
+name = "crush"
+git = "https://github.com/AD1024/lean-crush"
+rev = "297125c627d1eff0004f26195387a21028df2865"
+
+[[require]]
 name = "«Duper»"
 git = "https://github.com/leanprover-community/duper.git"
 rev = "ca7c5862bee2e62e019e6a1b70ce95612b6b6365"
@@ -25,3 +30,6 @@ rev = "e50256657e5d213241005bcf353f28d13f3e6ea7" # no_mathlib branch
 
 [[lean_lib]]
 name = "Hammer"
+
+[[lean_lib]]
+name = "Benchmark"

@@ -1,20 +1,10 @@
-module
-
-public import Hammer.HammerCore
-public import Hammer.Smt
-public import Hammer.ParallelismUtil
-public import PremiseSelection
-public import Aesop
-public import Qq
-
-public meta import Hammer.HammerCore
-public meta import Hammer.Smt
-public meta import Hammer.ParallelismUtil
-public meta import PremiseSelection
-public meta import Aesop
-public meta import Qq
-
-public meta section
+import Hammer.HammerCore
+import Hammer.Smt
+import Hammer.Crush
+import Hammer.ParallelismUtil
+import PremiseSelection
+import Aesop
+import Qq
 
 initialize
   Lean.registerTraceClass `hammer.premises
@@ -194,6 +184,7 @@ def runHammer (stxRef : Syntax) (simpLemmas : Syntax.TSepArray [`Lean.Parser.Tac
     let aesopPremises := userInputTerms ++ premises.take configOptions.aesopPremises
     let grindPremises := userInputTerms ++ premises.take configOptions.grindPremises
     let mut smtPremises := userInputTerms ++ premises.take configOptions.smtPremises
+    let crushPremises := userInputTerms ++ premises.take configOptions.crushPremises
     let mut addIdentStxs : TSyntaxArray `Aesop.tactic_clause := #[]
     let mut grindParamStxs : TSyntaxArray `Lean.Parser.Tactic.grindParam := #[]
     let mut grindPremiseNames : Array Name := #[]
@@ -237,8 +228,16 @@ def runHammer (stxRef : Syntax) (simpLemmas : Syntax.TSepArray [`Lean.Parser.Tac
           parallelTacs := parallelTacs ++ [smtPipeline stxRef simpLemmas smtPremises includeLCtx {configOptions with preprocessing := .no_preprocessing}]
         else
           parallelTacs := parallelTacs ++ [smtPipeline stxRef simpLemmas smtPremises includeLCtx configOptions]
+      if !configOptions.disableCrush then
+        if configOptions.preprocessing == .aesop then
+          parallelTacs := parallelTacs ++
+            [crushPipeline stxRef simpLemmas crushPremises includeLCtx
+              {configOptions with preprocessing := .no_preprocessing}]
+        else
+          parallelTacs := parallelTacs ++
+            [crushPipeline stxRef simpLemmas crushPremises includeLCtx configOptions]
       match parallelTacs with
-      | [] => throwError "Erroneous invocation of hammer: At least one of Aesop, Duper, Grind, and Lean-SMT must be enabled."
+      | [] => throwError "Erroneous invocation of hammer: At least one of Aesop, Duper, Grind, Lean-SMT, and crush must be enabled."
       | [singleTac] =>
         if hammer.singleTacticParallel.get (← getOptions) then
           tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [singleTac]
@@ -246,37 +245,48 @@ def runHammer (stxRef : Syntax) (simpLemmas : Syntax.TSepArray [`Lean.Parser.Tac
           runSingularTactic singleTac
       | multipleTacs => tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout multipleTacs
     else
-      match configOptions.disableAesop, configOptions.disableDuper, configOptions.disableGrind, configOptions.disableSmt with
-      | true, true, false, true =>
+      match configOptions.disableAesop, configOptions.disableDuper, configOptions.disableGrind,
+          configOptions.disableSmt, configOptions.disableCrush with
+      | true, true, false, true, true =>
         if hammer.singleTacticParallel.get (← getOptions) then
           tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [
             evalTactic (← `(tactic| grind? [$grindParamStxs,*]))
           ]
         else
           runSingularTactic (evalTactic (← `(tactic| grind? [$grindParamStxs,*])))
-      | true, false, true, true =>
+      | true, false, true, true, true =>
         if hammer.singleTacticParallel.get (← getOptions) then
           tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [
             runDuper stxRef simpLemmas duperPremises includeLCtx configOptions
           ]
         else
           runSingularTactic (runDuper stxRef simpLemmas duperPremises includeLCtx configOptions)
-      | true, true, true, false =>
+      | true, true, true, false, true =>
         if hammer.singleTacticParallel.get (← getOptions) then
           tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [
             smtPipeline stxRef simpLemmas smtPremises includeLCtx configOptions
           ]
         else
           runSingularTactic (smtPipeline stxRef simpLemmas smtPremises includeLCtx configOptions)
-      | false, _, _, _ =>
+      | true, true, true, true, false =>
+        if hammer.singleTacticParallel.get (← getOptions) then
+          tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [
+            crushPipeline stxRef simpLemmas crushPremises includeLCtx configOptions
+          ]
+        else
+          runSingularTactic
+            (crushPipeline stxRef simpLemmas crushPremises includeLCtx configOptions)
+      | false, _, _, _, true =>
         if hammer.singleTacticParallel.get (← getOptions) then
           tryAllTacsOnGoal stxRef configOptions.outputAllSuggestions configOptions.wallclockTimeout [
             runAesopWithSubprocedures duperPremises addIdentStxs grindPremiseNames smtPremises includeLCtx configOptions
           ]
         else
           runSingularTactic (runAesopWithSubprocedures duperPremises addIdentStxs grindPremiseNames smtPremises includeLCtx configOptions)
-      | true, true, true, true => throwError "Erroneous invocation of hammer: At least one of Aesop, Duper, Grind, and Lean-SMT must be enabled."
-      | _, _, _, _ => throwError "Erroneous invocation of hammer: Aesop or parallelism is needed to enable more than one of Duper, Grind, and SMT."
+      | true, true, true, true, true =>
+        throwError "Erroneous invocation of hammer: At least one of Aesop, Duper, Grind, Lean-SMT, and crush must be enabled."
+      | _, _, _, _, _ =>
+        throwError "Erroneous invocation of hammer: Aesop or parallelism is needed to enable more than one of Duper, Grind, SMT, and crush."
 
 def evalHammerWithArgs : Tactic
 | `(tactic| hammer%$stxRef [$userInputTerms,*] {$configOptions,*}) => withoutModifyingEnv do
@@ -290,13 +300,15 @@ def evalHammerWithArgs : Tactic
   let aesopPremises := if configOptions.disableAesop then 0 else configOptions.aesopPremises
   let grindPremises := if configOptions.disableGrind then 0 else configOptions.grindPremises
   let smtPremises := if configOptions.disableSmt then 0 else configOptions.smtPremises
-  let maxSuggestions := max autoPremises $ max aesopPremises $ max grindPremises smtPremises
+  let crushPremises := if configOptions.disableCrush then 0 else configOptions.crushPremises
+  let maxSuggestions :=
+    max autoPremises $ max aesopPremises $ max grindPremises $ max smtPremises crushPremises
   let librarySuggestionsConfig : LibrarySuggestions.Config := {
     maxSuggestions := maxSuggestions + userInputTerms.size, -- Add `userInputTerms.size` to ensure there are `maxSuggestions` non-duplicate premises
     caller := "hammer"
   }
   let mut env ← getEnv
-  for mod in #["Hammer", "Smt", "Duper", "Auto", "Aesop", "cvc5"] do
+  for mod in #["Hammer", "Crush", "Smt", "Duper", "Auto", "Aesop", "cvc5"] do
     env := moduleDenyListExt.addEntry env mod
   withEnv env $ do
     /- Get the registered premise selector for premise selection.

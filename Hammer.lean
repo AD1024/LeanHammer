@@ -1,13 +1,6 @@
-module
-
-public import Hammer.Tactic
-public import Hammer.DuperCore
-public import Hammer.HammerCore
-public import Hammer.Options
-public import Hammer.SingleRuleTac
-
-public meta import Hammer.Tactic
-public meta import Hammer.DuperCore
-public meta import Hammer.HammerCore
-public meta import Hammer.Options
-public meta import Hammer.SingleRuleTac
+import Hammer.Tactic
+import Hammer.Crush
+import Hammer.DuperCore
+import Hammer.HammerCore
+import Hammer.Options
+import Hammer.SingleRuleTac

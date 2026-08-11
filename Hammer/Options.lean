@@ -54,6 +54,11 @@ register_option hammer.disableSmtDefault : Bool := {
   descr := "The default value of the disableSmt option"
 }
 
+register_option hammer.disableCrushDefault : Bool := {
+  defValue := false
+  descr := "The default value of the disableCrush option"
+}
+
 register_option hammer.aesopPremisesDefault : Nat := {
   defValue := 32
   descr := "The default number of premises sent to aesop to be used as unsafe rules"
@@ -72,6 +77,11 @@ register_option hammer.grindPremisesDefault : Nat := {
 register_option hammer.smtPremisesDefault : Nat := {
   defValue := 16
   descr := "The default number of premises sent to lean-smt"
+}
+
+register_option hammer.crushPremisesDefault : Nat := {
+  defValue := 16
+  descr := "The default number of premises sent to crush"
 }
 
 register_option hammer.aesopPremisePriorityDefault : Nat := {
@@ -113,10 +123,12 @@ def getDisableAesopDefault (opts : Options) : Bool := hammer.disableAesopDefault
 def getDisableDuperDefault (opts : Options) : Bool := hammer.disableDuperDefault.get opts
 def getDisableGrindDefault (opts : Options) : Bool := hammer.disableGrindDefault.get opts
 def getDisableSmtDefault (opts : Options) : Bool := hammer.disableSmtDefault.get opts
+def getDisableCrushDefault (opts : Options) : Bool := hammer.disableCrushDefault.get opts
 def getDuperPremisesDefault (opts : Options) : Nat := hammer.duperPremisesDefault.get opts
 def getAesopPremisesDefault (opts : Options) : Nat := hammer.aesopPremisesDefault.get opts
 def getGrindPremisesDefault (opts : Options) : Nat := hammer.grindPremisesDefault.get opts
 def getSmtPremisesDefault (opts : Options) : Nat := hammer.smtPremisesDefault.get opts
+def getCrushPremisesDefault (opts : Options) : Nat := hammer.crushPremisesDefault.get opts
 def getAesopPremisePriorityDefault (opts : Options) : Nat := hammer.aesopPremisePriorityDefault.get opts
 def getAesopDuperPriorityDefault (opts : Options) : Nat := hammer.aesopDuperPriorityDefault.get opts
 def getAesopGrindPriorityDefault (opts : Options) : Nat := hammer.aesopGrindPriorityDefault.get opts
@@ -152,6 +164,10 @@ def getDisableSmtDefaultM : CoreM Bool := do
   let opts ← getOptions
   return getDisableSmtDefault opts
 
+def getDisableCrushDefaultM : CoreM Bool := do
+  let opts ← getOptions
+  return getDisableCrushDefault opts
+
 def getDuperPremisesDefaultM : CoreM Nat := do
   let opts ← getOptions
   return getDuperPremisesDefault opts
@@ -167,6 +183,10 @@ def getGrindPremisesDefaultM : CoreM Nat := do
 def getSmtPremisesDefaultM : CoreM Nat := do
   let opts ← getOptions
   return getSmtPremisesDefault opts
+
+def getCrushPremisesDefaultM : CoreM Nat := do
+  let opts ← getOptions
+  return getCrushPremisesDefault opts
 
 def getAesopPremisePriorityDefaultM : CoreM Nat := do
   let opts ← getOptions
@@ -238,10 +258,12 @@ syntax (&"disableDuper" " := " Hammer.bool_lit) : Hammer.configOption
 syntax (&"disableAesop" " := " Hammer.bool_lit) : Hammer.configOption
 syntax (&"disableGrind" " := " Hammer.bool_lit) : Hammer.configOption
 syntax (&"disableSmt" " := " Hammer.bool_lit) : Hammer.configOption
+syntax (&"disableCrush" " := " Hammer.bool_lit) : Hammer.configOption
 syntax (&"duperPremises" " := " numLit) : Hammer.configOption -- The number of premises sent to `duper` (default: 16)
 syntax (&"aesopPremises" " := " numLit) : Hammer.configOption -- The number of premises sent to `aesop` (default: 32)
 syntax (&"grindPremises" " := " numLit) : Hammer.configOption -- The number of premises sent to `grind` (default: 100)
 syntax (&"smtPremises" " := " numLit) : Hammer.configOption -- The number of premises sent to `lean-smt` (default: 16)
+syntax (&"crushPremises" " := " numLit) : Hammer.configOption -- The number of premises sent to `crush` (default: 16)
 syntax (&"aesopPremisePriority" " := " numLit) : Hammer.configOption -- The priority of premises sent to `aesop` (default: 20)
 syntax (&"aesopDuperPriority" " := " numLit) : Hammer.configOption -- The priority of calls to `duper` within `aesop` (default: 10)
 syntax (&"aesopGrindPriority" " := " numLit) : Hammer.configOption -- The priority of calls to `grind` within `aesop` (default: 5)
@@ -257,6 +279,7 @@ structure ConfigurationOptions where
   disableAesop : Bool
   disableGrind : Bool
   disableSmt : Bool
+  disableCrush : Bool
   aesopPremisePriority : Nat
   aesopDuperPriority : Nat
   aesopGrindPriority : Nat
@@ -265,6 +288,7 @@ structure ConfigurationOptions where
   aesopPremises : Nat -- The number of premises sent to `aesop` (default: 32)
   grindPremises : Nat -- The number of premises sent to `grind` (default: 100)
   smtPremises : Nat -- The number of premises sent to `lean-smt` (default: 16)
+  crushPremises : Nat -- The number of premises sent to `crush` (default: 16)
   parallelism : Bool -- Whether to use parallelism (default: true)
   outputAllSuggestions : Bool -- Whether to show the user all suggestions or just the first one (default: false)
 deriving ToExpr
@@ -283,8 +307,9 @@ def validateConfigOptions (configOptions : ConfigurationOptions) : TacticM Confi
     throwError "Erroneous invocation of hammer: The wallclockTimeout must be greater than or equal to the solverTimeout"
   if !configOptions.parallelism && configOptions.outputAllSuggestions then
     throwError "Erroneous invocation of hammer: The outputAllSuggestions option can only be enabled when parallelism is enabled"
-  if configOptions.disableAesop && configOptions.disableDuper && configOptions.disableGrind && configOptions.disableSmt then
-    throwError "Erroneous invocation of hammer: The aesop, duper, grind, and smt options cannot all be disabled"
+  if configOptions.disableAesop && configOptions.disableDuper && configOptions.disableGrind &&
+      configOptions.disableSmt && configOptions.disableCrush then
+    throwError "Erroneous invocation of hammer: The aesop, duper, grind, smt, and crush options cannot all be disabled"
   if configOptions.disableAesop && configOptions.preprocessing == Preprocessing.aesop then
     throwError "Erroneous invocation of hammer: Preprocessing cannot be set to aesop when aesop is disabled"
   if !configOptions.disableAesop && configOptions.preprocessing != Preprocessing.aesop then
@@ -302,7 +327,8 @@ def validateConfigOptions (configOptions : ConfigurationOptions) : TacticM Confi
       )
     if useDefault && !(← defaultPath.pathExists) then
       -- Log a warning and then continue with duper disabled if possible. Otherwise, just throw an error.
-      if !configOptions.disableAesop || !configOptions.disableGrind || !configOptions.disableSmt then
+      if !configOptions.disableAesop || !configOptions.disableGrind || !configOptions.disableSmt ||
+          !configOptions.disableCrush then
         logWarning $ err ++ " Continuing with the auto → zipperposition → duper pipeline disabled..."
         return {configOptions with disableDuper := true}
       else
@@ -317,10 +343,12 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
   let mut disableAesopOpt := none
   let mut disableGrindOpt := none
   let mut disableSmtOpt := none
+  let mut disableCrushOpt := none
   let mut duperPremisesOpt := none
   let mut aesopPremisesOpt := none
   let mut grindPremisesOpt := none
   let mut smtPremisesOpt := none
+  let mut crushPremisesOpt := none
   let mut aesopPremisePriorityOpt := none
   let mut aesopDuperPriorityOpt := none
   let mut aesopGrindPriorityOpt := none
@@ -350,6 +378,9 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
     | `(Hammer.configOption| disableSmt := $disableSmtBoolLit:Hammer.bool_lit) =>
       if disableSmtOpt.isNone then disableSmtOpt := some $ ← elabBoolLit disableSmtBoolLit
       else throwError "Erroneous invocation of hammer: The disableSmt option has been specified multiple times"
+    | `(Hammer.configOption| disableCrush := $disableCrushBoolLit:Hammer.bool_lit) =>
+      if disableCrushOpt.isNone then disableCrushOpt := some $ ← elabBoolLit disableCrushBoolLit
+      else throwError "Erroneous invocation of hammer: The disableCrush option has been specified multiple times"
     | `(Hammer.configOption| duperPremises := $userDuperPremises:num) =>
       if duperPremisesOpt.isNone then duperPremisesOpt := some (TSyntax.getNat userDuperPremises)
       else throwError "Erroneous invocation of hammer: The duperPremises option has been specified multiple times"
@@ -362,6 +393,9 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
     | `(Hammer.configOption| smtPremises := $userSmtPremises:num) =>
       if smtPremisesOpt.isNone then smtPremisesOpt := some (TSyntax.getNat userSmtPremises)
       else throwError "Erroneous invocation of hammer: The smtPremises option has been specified multiple times"
+    | `(Hammer.configOption| crushPremises := $userCrushPremises:num) =>
+      if crushPremisesOpt.isNone then crushPremisesOpt := some (TSyntax.getNat userCrushPremises)
+      else throwError "Erroneous invocation of hammer: The crushPremises option has been specified multiple times"
     | `(Hammer.configOption| aesopPremisePriority := $userAesopPremisePriority:num) =>
       if aesopPremisePriorityOpt.isNone then aesopPremisePriorityOpt := some (TSyntax.getNat userAesopPremisePriority)
       else throwError "Erroneous invocation of hammer: The aesopPremisePriority option has been specified multiple times"
@@ -406,6 +440,10 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
     match disableSmtOpt with
     | none => getDisableSmtDefaultM
     | some disableSmt => pure disableSmt
+  let disableCrush ←
+    match disableCrushOpt with
+    | none => getDisableCrushDefaultM
+    | some disableCrush => pure disableCrush
   let preprocessing ←
     match preprocessingOpt with
     | none =>
@@ -428,6 +466,10 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
     match smtPremisesOpt with
     | none => getSmtPremisesDefaultM
     | some smtPremises => pure smtPremises
+  let crushPremises ←
+    match crushPremisesOpt with
+    | none => getCrushPremisesDefaultM
+    | some crushPremises => pure crushPremises
   let aesopPremisePriority ←
     match aesopPremisePriorityOpt with
     | none => getAesopPremisePriorityDefaultM
@@ -454,9 +496,11 @@ def parseConfigOptions (configOptionsStx : TSyntaxArray `Hammer.configOption) : 
     | some outputAllSuggestions => pure outputAllSuggestions
   let configOptions := {
     solverTimeout := solverTimeout, wallclockTimeout := wallclockTimeout, preprocessing := preprocessing,
-    disableDuper := disableDuper, disableGrind := disableGrind, disableAesop := disableAesop, disableSmt := disableSmt,
+    disableDuper := disableDuper, disableGrind := disableGrind, disableAesop := disableAesop,
+    disableSmt := disableSmt, disableCrush := disableCrush,
     duperPremises := duperPremises, aesopPremises := aesopPremises, grindPremises := grindPremises,
-    smtPremises := smtPremises, aesopPremisePriority := aesopPremisePriority, aesopDuperPriority := aesopDuperPriority,
+    smtPremises := smtPremises, crushPremises := crushPremises,
+    aesopPremisePriority := aesopPremisePriority, aesopDuperPriority := aesopDuperPriority,
     aesopGrindPriority := aesopGrindPriority, aesopSmtPriority := aesopSmtPriority, parallelism := parallelism,
     outputAllSuggestions := outputAllSuggestions
   }
