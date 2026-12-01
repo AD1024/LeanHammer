@@ -31,7 +31,9 @@ open Lean Meta Elab Tactic HammerCore Syntax LibrarySuggestions Duper Aesop Qq U
 
 syntax (name := hammer) "hammer" (ppSpace "[" (term),* "]")? (ppSpace "{"Hammer.configOption,*,?"}")? : tactic
 
-set_library_suggestions open Lean.LibrarySuggestions in Cloud.premiseSelector <|> sineQuaNonSelector.intersperse currentFile
+-- Benchmark baseline: local selection only. The cloud selector sends each goal
+-- to a remote server, which makes runs depend on the network and its model.
+set_library_suggestions open Lean.LibrarySuggestions in sineQuaNonSelector.intersperse currentFile
 
 /-- This functions produces one Aesop call where Aesop is given:
     - unsafe rules corresponding to individual premise applications (these are determined by `addIdentStxs`).
@@ -310,7 +312,7 @@ def evalHammerWithArgs : Tactic
       `set_library_suggestions`. However, a comment in Lean.LibrarySuggestions.Basic (line 392 of v4.26.0) indicates that the registration
       mechanism is likely to change in the future, and if this occurs, I may need to adjust accordingly to preserve LeanHammer's intended behavior. -/
     let selector ← getSelector
-    let defaultSelector := Cloud.premiseSelector <|> sineQuaNonSelector.intersperse currentFile
+    let defaultSelector := sineQuaNonSelector.intersperse currentFile
     let selector := selector.getD defaultSelector
     let premiseSelectionStart ← IO.monoMsNow
     let premises ←
